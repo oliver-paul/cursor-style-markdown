@@ -399,3 +399,14 @@ sup, sub {
 }
 .hljs-emphasis { font-style: italic; }
 .hljs-strong { font-weight: var(--md-weight-semibold); }
+
+/* Shell examples distinguish commands and flags from their arguments. */
+.hljs-shell-command { color: var(--vscode-symbolIcon-functionForeground); }
+.hljs-shell-option { color: var(--vscode-textLink-foreground); }
+body.vscode-light :is(.language-bash, .language-sh, .language-zsh) {
+  color: #173c59;
+}
+body.vscode-light .hljs-shell-command { color: #6842a0; }
+body.vscode-light :is(.language-bash, .language-sh, .language-zsh) .hljs-built_in,
+body.vscode-light .hljs-shell-option { color: #055da8; }
+:is(.language-bash, .language-sh, .language-zsh) .hljs-comment { font-style: normal; }
