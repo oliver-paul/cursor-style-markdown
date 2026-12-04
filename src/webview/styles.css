@@ -8,8 +8,8 @@
  */
 :root {
   --md-content-max-width: 800px;
-  /* Cursor's workbench monospace stack; VS Code's editor font differs. */
-  --md-font-mono: 'SF Mono', Monaco, Menlo, Courier, monospace;
+  /* Use the editor's configured monospace family for Markdown code. */
+  --md-font-mono: var(--vscode-editor-font-family, 'SF Mono', Monaco, Menlo, Courier, monospace);
   --md-weight-semibold: 590;
 }
 
@@ -157,6 +157,7 @@ h4 { font-size: 1.1em; }
 h5, h6 { font-size: 1em; }
 
 p {
+  line-height: var(--md-line-height, 1.6);
   margin: 0 0 0.75em;
 }
 p:last-child {
@@ -243,6 +244,13 @@ code {
   border-radius: 4px;
   padding: 0.1em 0.3em;
 }
+:not(pre) > code {
+  color: var(--vscode-editor-foreground, var(--md-fg));
+  font-weight: 500;
+}
+a:link code {
+  color: inherit;
+}
 kbd {
   font-size: 0.85em;
   padding: 0.1em 0.45em;
@@ -276,6 +284,14 @@ blockquote {
   padding: 0 0 0 12px;
   border-left: 3px solid var(--md-stroke);
   color: var(--md-fg-secondary);
+}
+
+/* Common badge services and GitHub Actions, with or without a wrapping link. */
+.ProseMirror :is(img, a:has(> img:only-child))
+  + img:is([src*="//img.shields.io/"], [src*="//badgen.net/"], [src*="/badge.svg"]),
+.ProseMirror :is(img, a:has(> img:only-child))
+  + a > img:is([src*="//img.shields.io/"], [src*="//badgen.net/"], [src*="/badge.svg"]) {
+  margin-inline-start: 0.3em;
 }
 
 /* Rules and media */
