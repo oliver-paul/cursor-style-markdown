@@ -60,6 +60,13 @@
         "category": "Cursor Style Markdown"
       }
     ],
+    "keybindings": [
+      {
+        "command": "editor.action.webvieweditor.showFind",
+        "key": "ctrl+f",
+        "when": "isMac && activeCustomEditorId == cursorStyleMarkdown.preview && !inputFocus"
+      }
+    ],
     "menus": {
       "editor/title": [
         {
