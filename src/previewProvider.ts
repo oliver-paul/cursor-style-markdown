@@ -21,7 +21,7 @@ export class MarkdownPreviewProvider implements vscode.CustomTextEditorProvider 
   static register(context: vscode.ExtensionContext): vscode.Disposable {
     const provider = new MarkdownPreviewProvider(context.extensionUri);
     return vscode.window.registerCustomEditorProvider(PREVIEW_VIEW_TYPE, provider, {
-      webviewOptions: { retainContextWhenHidden: true },
+      webviewOptions: { retainContextWhenHidden: true, enableFindWidget: true },
       supportsMultipleEditorsPerDocument: true,
     });
   }
