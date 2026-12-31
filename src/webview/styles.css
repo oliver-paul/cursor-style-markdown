@@ -3,13 +3,13 @@
  * 800px centred column, 14px/1.4 system font, weight-590 headings with no
  * underline borders, code and table surfaces at 8% of the foreground colour,
  * 12% strokes for rules and quotes. Every colour derives from --vscode-*
- * variables so the page follows the theme. --md-font-* are set by the
- * extension only when the user explicitly configured markdown.preview.*.
+ * variables so the page follows the theme. The extension forwards explicit
+ * preview typography settings through --md-font-* and --md-line-height.
  */
 :root {
   --md-content-max-width: 800px;
-  /* Cursor's workbench monospace stack; VS Code's editor font differs. */
-  --md-font-mono: 'SF Mono', Monaco, Menlo, Courier, monospace;
+  --md-mode-bar-height: 28px;
+  --md-font-mono: var(--vscode-editor-font-family, Consolas, 'Courier New', monospace);
   --md-weight-semibold: 590;
 }
 
@@ -27,9 +27,7 @@ body {
 }
 
 /*
- * Cursor draws document text at #F0F0F0 on dark themes rather than the editor
- * foreground (#CCCCCC in Dark Modern), which is why its pages read brighter.
- * Light and high-contrast themes keep the theme's own colour.
+ * Keep the brighter dark-theme foreground available as an explicit override.
  */
 body.md-bright-text.vscode-dark {
   --md-fg: #f0f0f0;
@@ -40,6 +38,11 @@ html,
 body {
   margin: 0;
   padding: 0;
+}
+
+html {
+  /* Preserve the mode buttons' position when Preview needs a page scrollbar. */
+  scrollbar-gutter: stable;
 }
 
 body {
@@ -54,16 +57,171 @@ body {
   overflow-wrap: break-word;
 }
 
+.md-mode-bar {
+  position: sticky;
+  top: 0;
+  z-index: 20;
+  display: flex;
+  justify-content: flex-end;
+  align-items: flex-start;
+  gap: 4px;
+  box-sizing: border-box;
+  height: var(--md-mode-bar-height);
+  padding: 2px 8px 0;
+  background: var(--vscode-editor-background);
+  font-family: var(--vscode-font-family, system-ui, sans-serif);
+  font-size: calc(var(--vscode-font-size, 13px) - 0.5px);
+  font-weight: var(--vscode-font-weight, normal);
+  line-height: 1.25;
+}
+
+.md-mode-bar button {
+  padding: 2px 7px;
+  border: 1px solid transparent;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--vscode-descriptionForeground, var(--vscode-foreground));
+  font: inherit;
+  cursor: pointer;
+}
+
+.md-mode-bar button:hover {
+  border-color: var(--vscode-toolbar-hoverOutline, transparent);
+  background: var(--vscode-toolbar-hoverBackground);
+}
+
+.md-mode-bar button[aria-pressed='true'] {
+  border-color: var(--vscode-contrastActiveBorder, var(--vscode-contrastBorder, transparent));
+  background: var(--vscode-toolbar-activeBackground, var(--vscode-button-secondaryBackground));
+  color: var(--vscode-tab-activeForeground, var(--vscode-foreground));
+}
+
+.md-mode-bar button:focus-visible {
+  outline: 1px solid var(--vscode-focusBorder);
+  outline-offset: -1px;
+}
+
+.md-mode-bar button:disabled {
+  cursor: default;
+}
+
+.md-source-view {
+  position: relative;
+  height: calc(100vh - var(--md-mode-bar-height));
+}
+
+.md-source,
+pre.md-source-highlight {
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  padding: 8px 16px;
+  border: 0;
+  border-radius: 0;
+  background: var(--vscode-editor-background);
+  color: var(--vscode-editor-foreground, var(--md-fg));
+  font-family: var(--vscode-editor-font-family, monospace);
+  font-size: var(--vscode-editor-font-size, 14px);
+  font-weight: var(--vscode-editor-font-weight, normal);
+  line-height: 1.5;
+  white-space: pre;
+  overflow-wrap: normal;
+  word-break: normal;
+  font-variant-ligatures: none;
+  tab-size: 4;
+}
+
+.md-source {
+  position: relative;
+  resize: none;
+}
+
+pre.md-source-highlight {
+  position: absolute;
+  inset: 0 auto auto 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.md-source-view.is-highlighted .md-source {
+  background: transparent;
+  color: transparent;
+  caret-color: var(--vscode-editorCursor-foreground, var(--md-fg));
+}
+
+.md-source-view.is-highlighted .md-source::selection {
+  background: var(--vscode-editor-selectionBackground, rgba(100, 149, 237, 0.35));
+  color: var(--vscode-editor-selectionForeground, var(--vscode-editor-foreground, var(--md-fg)));
+}
+
+.md-source-highlight .hljs-section {
+  color: var(--vscode-symbolIcon-classForeground, var(--vscode-textLink-foreground));
+}
+
+.md-source-highlight .md-source-heading-1 {
+  color: var(--vscode-charts-red, var(--vscode-textLink-foreground));
+}
+
+.md-source-highlight .hljs-code {
+  color: var(--vscode-symbolIcon-stringForeground, var(--vscode-textLink-foreground));
+}
+
+.md-source-highlight .hljs-link {
+  color: var(--vscode-textLink-foreground);
+}
+
+.md-source-fence {
+  color: var(--vscode-symbolIcon-keywordForeground, var(--vscode-textLink-foreground));
+}
+
+/* Keep proportional emphasis from shifting the highlight under the caret. */
+.md-source-highlight .hljs-emphasis,
+.md-source-highlight .hljs-strong,
+.md-source-highlight .hljs-comment,
+.md-source-highlight .hljs-quote,
+.md-source-highlight .hljs-meta {
+  font: inherit;
+}
+
+.md-source:focus-visible {
+  outline: 1px solid var(--vscode-focusBorder);
+  outline-offset: -1px;
+}
+
+.md-loading {
+  max-width: var(--md-content-max-width);
+  margin: 0 auto;
+  padding: 8px 16px;
+  color: var(--vscode-descriptionForeground, var(--md-fg));
+}
+
+pre.md-preview-fallback {
+  box-sizing: border-box;
+  max-width: var(--md-content-max-width);
+  margin: 0 auto;
+  padding: 8px 16px 32px;
+  background: transparent;
+  color: var(--vscode-editor-foreground, var(--md-fg));
+  white-space: pre-wrap;
+}
+
 .md-root {
   display: block;
   position: relative;
+}
+
+.md-root[hidden],
+.md-source-view[hidden] {
+  display: none;
 }
 
 /* The editor surface. Centred column, Cursor's proportions. */
 .md-content {
   max-width: var(--md-content-max-width);
   margin: 0 auto;
-  padding: 32px 16px 64px;
+  padding: 8px 16px 64px;
   outline: none;
   min-height: 60vh;
 }
@@ -145,6 +303,7 @@ body.is-readonly .md-content {
 
 /* Headings: semibold, tight leading, no rules underneath */
 h1, h2, h3, h4, h5, h6 {
+  scroll-margin-top: var(--md-mode-bar-height);
   font-weight: var(--md-weight-semibold);
   line-height: 1.25;
   margin: 1em 0 0.5em;
@@ -384,6 +543,10 @@ sup, sub {
 }
 .hljs-number, .hljs-literal, .hljs-symbol, .hljs-bullet {
   color: var(--vscode-debugTokenExpression-number);
+}
+/* The PowerShell grammar also marks hyphenated paths and switches as literals. */
+pre code:is(.language-powershell, .language-pwsh, .language-ps1, .language-ps) .hljs-literal {
+  color: inherit;
 }
 .hljs-built_in, .hljs-type, .hljs-class .hljs-title, .hljs-title.class_, .hljs-selector-class, .hljs-selector-id {
   color: var(--vscode-debugTokenExpression-boolean, var(--vscode-symbolIcon-classForeground));

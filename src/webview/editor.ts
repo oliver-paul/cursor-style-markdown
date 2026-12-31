@@ -12,7 +12,7 @@ import Image from '@tiptap/extension-image';
 import { TableKit } from '@tiptap/extension-table';
 import { Placeholder } from '@tiptap/extensions';
 import { Markdown } from 'tiptap-markdown';
-import { common, createLowlight } from 'lowlight';
+import { getHighlighter } from './highlighter';
 import { resolveResourceUrl } from './resources';
 
 /**
@@ -82,18 +82,6 @@ const InlineHtml = Mark.create({
   },
 });
 
-/**
- * A lowlight instance that never guesses. A fence with no language keeps
- * `language: null` (so it is written back as a bare ```), and the plugin's
- * auto-detection path returns the text untouched instead of painting ASCII
- * diagrams in random token colours.
- */
-function createHighlighter(): ReturnType<typeof createLowlight> {
-  const lowlight = createLowlight(common);
-  const passthrough = (value: string) => ({ type: 'root', children: [{ type: 'text', value }] });
-  return Object.assign(Object.create(lowlight), { highlightAuto: passthrough });
-}
-
 export interface EditorCallbacks {
   onChange: (markdown: string) => void;
   onSaveRequested: () => void;
@@ -101,9 +89,15 @@ export interface EditorCallbacks {
 
 const PLACEHOLDER = 'Start writing…';
 
-export function createEditor(element: HTMLElement, callbacks: EditorCallbacks): Editor {
+export function createEditor(
+  element: HTMLElement,
+  callbacks: EditorCallbacks,
+  initial?: { markdown: string; editable: boolean },
+): Editor {
   return new Editor({
     element,
+    content: initial?.markdown ?? '',
+    editable: initial?.editable ?? true,
     extensions: [
       StarterKit.configure({
         // Replaced by CodeBlockLowlight so fenced code keeps syntax highlighting.
@@ -115,7 +109,7 @@ export function createEditor(element: HTMLElement, callbacks: EditorCallbacks): 
       // By default the code mark excludes every other mark, which silently drops
       // the link in `[`file.md`](file.md)` on the first edit.
       Code.extend({ excludes: '' }),
-      CodeBlockLowlight.configure({ lowlight: createHighlighter() }),
+      CodeBlockLowlight.configure({ lowlight: getHighlighter() }),
       ResolvedImage,
       TaskList,
       TaskItem.configure({ nested: true }),

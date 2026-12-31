@@ -5,7 +5,9 @@
 import './styles.css';
 import type { Editor } from '@tiptap/core';
 import type {
+  EditorMode,
   ExtensionToWebviewMessage,
+  PreviewBootstrap,
   SettingsMessage,
   UpdateMessage,
   WebviewToExtensionMessage,
@@ -13,9 +15,11 @@ import type {
 import { joinFrontMatter, splitFrontMatter } from '../shared/frontMatter';
 import { createEditor, getMarkdown, setMarkdown } from './editor';
 import { setResourceContext } from './resources';
+import { createSourceHighlight } from './sourceHighlight';
 import { createSelectionToolbar } from './toolbar';
 
 interface PersistedState {
+  mode?: EditorMode;
   scrollY: number;
 }
 
@@ -23,63 +27,128 @@ const SCROLL_PERSIST_DELAY_MS = 150;
 
 const vscode = acquireVsCodeApi<PersistedState>();
 const root = document.getElementById('root');
-if (!root) {
-  throw new Error('Cursor Style Markdown webview: #root container missing');
+const sourceView = document.getElementById('markdown-source-view');
+const source = document.querySelector<HTMLTextAreaElement>('#markdown-source');
+const sourceHighlight = document.getElementById('markdown-source-highlight');
+const previewButton = document.querySelector<HTMLButtonElement>('#preview-mode');
+const sourceButton = document.querySelector<HTMLButtonElement>('#source-mode');
+const bootstrapNode = document.getElementById('preview-bootstrap');
+if (!root || !sourceView || !source || !sourceHighlight || !previewButton || !sourceButton || !bootstrapNode?.textContent) {
+  throw new Error('Cursor Style Markdown webview: editor controls or initial document missing');
 }
+const view = { root, sourceView, source, previewButton, sourceButton };
+const refreshSourceHighlight = createSourceHighlight(sourceView, source, sourceHighlight);
+const bootstrap: PreviewBootstrap = JSON.parse(bootstrapNode.textContent);
+bootstrapNode.remove();
+setResourceContext(bootstrap.update);
 
-/** Front matter is held here verbatim; the editor never sees it. */
-let frontMatter = '';
-/** The last body text both sides agree on, used to break update/edit feedback loops. */
-let syncedBody: string | undefined;
+const restored = vscode.getState();
+let mode: EditorMode = restored?.mode ?? 'preview';
+let previewScrollY = restored?.scrollY ?? 0;
+/** The latest whole document, including local edits the host is still applying. */
+let sourceText = bootstrap.update.source;
+let editor: Editor | undefined;
+let renderedBody: string | undefined;
+let eol = bootstrap.update.eol;
+let editable = bootstrap.settings.editable;
+let initialized = false;
 let scrollPersistTimer: ReturnType<typeof setTimeout> | undefined;
 
 function post(message: WebviewToExtensionMessage): void {
   vscode.postMessage(message);
 }
 
-const editor = createEditor(root, {
-  onChange: (body) => {
-    // Until the host has sent the document, the editor is empty and its own
-    // start-up transactions must never be written back -- that would truncate
-    // the file just by opening it.
-    if (syncedBody === undefined || body === syncedBody) {
-      return;
-    }
-    syncedBody = body;
-    post({ type: 'edit', source: joinFrontMatter(frontMatter, body) });
-  },
-  onSaveRequested: () => post({ type: 'save' }),
-});
-
-createSelectionToolbar(editor, root);
-
-function applyUpdate(message: UpdateMessage): void {
-  setResourceContext({
-    documentBaseUri: message.documentBaseUri,
-    workspaceBaseUri: message.workspaceBaseUri,
-  });
-
-  const split = splitFrontMatter(message.source);
-  frontMatter = split.frontMatter;
-  if (split.body === syncedBody) {
-    return; // Our own edit came back around; leave the cursor alone.
-  }
-  syncedBody = split.body;
-  setMarkdown(editor, split.body);
-
-  const restored = vscode.getState()?.scrollY;
-  if (restored) {
-    window.scrollTo(0, restored);
+function showPreview(body: string): void {
+  if (!editor) {
+    renderedBody = body;
+    editor = createEditor(view.root, {
+      onChange: (updatedBody) => {
+        // ProseMirror setup transactions do not represent user edits.
+        if (!editor || !initialized || mode !== 'preview' || !editable || updatedBody === renderedBody) {
+          return;
+        }
+        renderedBody = updatedBody;
+        const { frontMatter } = splitFrontMatter(sourceText);
+        postEdit(joinFrontMatter(frontMatter, updatedBody));
+      },
+      onSaveRequested: () => post({ type: 'save' }),
+    }, { markdown: body, editable });
+    createSelectionToolbar(editor, view.root);
+  } else if (body !== renderedBody) {
+    renderedBody = body;
+    setMarkdown(editor, body);
   }
 }
 
-function applySettings(message: SettingsMessage, target: Editor): void {
+function postEdit(text: string): void {
+  const normalized = text.replace(/\r?\n/g, eol);
+  if (normalized !== sourceText) {
+    sourceText = normalized;
+    post({ type: 'edit', source: normalized });
+  }
+}
+
+function syncActiveView(): void {
+  if (mode === 'source') {
+    // The textarea uses LF even for CRLF documents. Avoid resetting its caret
+    // and native typing history when the host echoes the current text.
+    const normalized = sourceText.replace(/\r\n/g, '\n');
+    if (view.source.value !== normalized) {
+      const { selectionStart, selectionEnd, selectionDirection, scrollTop, scrollLeft } = view.source;
+      view.source.value = normalized;
+      view.source.setSelectionRange(selectionStart, selectionEnd, selectionDirection);
+      view.source.scrollTop = scrollTop;
+      view.source.scrollLeft = scrollLeft;
+    }
+    refreshSourceHighlight();
+    return;
+  }
+  showPreview(splitFrontMatter(sourceText).body);
+}
+
+function renderMode(): void {
+  const preview = mode === 'preview';
+  view.root.hidden = !preview;
+  view.sourceView.hidden = preview;
+  view.previewButton.setAttribute('aria-pressed', String(preview));
+  view.sourceButton.setAttribute('aria-pressed', String(!preview));
+  syncActiveView();
+  if (preview) {
+    window.scrollTo(0, previewScrollY);
+  }
+}
+
+function setMode(nextMode: EditorMode): void {
+  if (nextMode === mode) {
+    return;
+  }
+  if (mode === 'preview') {
+    previewScrollY = window.scrollY;
+  }
+  mode = nextMode;
+  renderMode();
+  vscode.setState({ mode, scrollY: previewScrollY });
+}
+
+function applyUpdate(message: UpdateMessage): void {
+  setResourceContext(message);
+  sourceText = message.source;
+  eol = message.eol;
+  syncActiveView();
+}
+
+function applySettings(message: SettingsMessage): void {
   const style = document.documentElement.style;
   setCssVariable(style, '--md-font-family', message.fontFamily);
   setCssVariable(style, '--md-font-size', message.fontSize ? `${message.fontSize}px` : undefined);
   setCssVariable(style, '--md-line-height', message.lineHeight ? String(message.lineHeight) : undefined);
   setCssVariable(style, '--md-content-max-width', `${message.contentWidth}px`);
-  target.setEditable(message.editable);
+  editable = message.editable;
+  view.source.readOnly = !editable;
+  // Settings changes must not serialize and write back the rendered document.
+  if (editor && editor.isEditable !== editable) {
+    editor.setEditable(editable, false);
+  }
   document.body.classList.toggle('is-readonly', !message.editable);
   document.body.classList.toggle('md-bright-text', message.brightText);
 }
@@ -136,10 +205,14 @@ function handleClick(event: MouseEvent): void {
 }
 
 function persistScrollPosition(): void {
+  if (mode !== 'preview') {
+    return;
+  }
+  previewScrollY = window.scrollY;
   if (scrollPersistTimer !== undefined) {
     clearTimeout(scrollPersistTimer);
   }
-  scrollPersistTimer = setTimeout(() => vscode.setState({ scrollY: window.scrollY }), SCROLL_PERSIST_DELAY_MS);
+  scrollPersistTimer = setTimeout(() => vscode.setState({ mode, scrollY: previewScrollY }), SCROLL_PERSIST_DELAY_MS);
 }
 
 window.addEventListener('message', (event: MessageEvent<ExtensionToWebviewMessage>) => {
@@ -149,11 +222,34 @@ window.addEventListener('message', (event: MessageEvent<ExtensionToWebviewMessag
       applyUpdate(message);
       break;
     case 'settings':
-      applySettings(message, editor);
+      applySettings(message);
       break;
+    case 'mode':
+      setMode(message.mode);
+      break;
+  }
+});
+previewButton.addEventListener('click', () => setMode('preview'));
+sourceButton.addEventListener('click', () => setMode('source'));
+source.addEventListener('input', () => {
+  if (mode === 'source' && !source.readOnly) {
+    postEdit(source.value);
+  }
+});
+source.addEventListener('keydown', (event) => {
+  if ((event.ctrlKey || event.metaKey) && !event.altKey && event.key.toLowerCase() === 's') {
+    event.preventDefault();
+    post({ type: 'save' });
   }
 });
 document.addEventListener('click', handleClick);
 window.addEventListener('scroll', persistScrollPosition, { passive: true });
 
+applySettings(bootstrap.settings);
+renderMode();
+document.getElementById('preview-loading')?.remove();
+previewButton.disabled = false;
+sourceButton.disabled = false;
+initialized = true;
+window.dispatchEvent(new Event('markdown-preview-ready'));
 post({ type: 'ready' });

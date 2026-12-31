@@ -1,15 +1,29 @@
 import { randomBytes } from 'node:crypto';
+import { readFileSync } from 'node:fs';
 import * as vscode from 'vscode';
 import {
   DEFAULT_CONTENT_WIDTH,
   PREVIEW_VIEW_TYPE,
   SETTING_BRIGHT_TEXT,
   SETTING_CONTENT_WIDTH,
+  SETTING_FONT_SIZE,
   UPDATE_DEBOUNCE_MS,
 } from './constants';
 import { openLink } from './linkOpener';
+import { previewLoaderScript } from './previewLoader';
 import { computeMinimalEdit } from './shared/textEdit';
-import type { SettingsMessage, UpdateMessage, WebviewToExtensionMessage } from './shared/messages';
+import type {
+  EditorMode,
+  PreviewBootstrap,
+  SettingsMessage,
+  UpdateMessage,
+  WebviewToExtensionMessage,
+} from './shared/messages';
+
+interface PreviewPanel {
+  showMode(mode: EditorMode): void;
+  pendingEdits(): Promise<unknown>;
+}
 
 /**
  * A rich-text editor for a Markdown TextDocument. Because this is a
@@ -18,9 +32,11 @@ import type { SettingsMessage, UpdateMessage, WebviewToExtensionMessage } from '
  * undo, dirty state, auto-save and split views all keep working.
  */
 export class MarkdownPreviewProvider implements vscode.CustomTextEditorProvider {
-  static register(context: vscode.ExtensionContext): vscode.Disposable {
-    const provider = new MarkdownPreviewProvider(context.extensionUri);
-    return vscode.window.registerCustomEditorProvider(PREVIEW_VIEW_TYPE, provider, {
+  private readonly panels = new Map<vscode.WebviewPanel, PreviewPanel>();
+  private webviewStyles?: string;
+
+  register(): vscode.Disposable {
+    return vscode.window.registerCustomEditorProvider(PREVIEW_VIEW_TYPE, this, {
       webviewOptions: { retainContextWhenHidden: true },
       supportsMultipleEditorsPerDocument: true,
     });
@@ -28,11 +44,35 @@ export class MarkdownPreviewProvider implements vscode.CustomTextEditorProvider 
 
   constructor(private readonly extensionUri: vscode.Uri) {}
 
-  async resolveCustomTextEditor(
+  showMode(mode: EditorMode): boolean {
+    for (const [panel, controls] of this.panels) {
+      if (panel.active) {
+        controls.showMode(mode);
+        return true;
+      }
+    }
+    return false;
+  }
+
+  async waitForPendingEdits(): Promise<void> {
+    await Promise.all([...this.panels.values()].map((panel) => panel.pendingEdits()));
+  }
+
+  private loadWebviewStyles(): string {
+    const uri = vscode.Uri.joinPath(this.extensionUri, 'dist', 'webview.css');
+    return this.webviewStyles ??= readFileSync(uri.fsPath, 'utf8').replace(/<\/style/gi, '<\\/style');
+  }
+
+  resolveCustomTextEditor(
     document: vscode.TextDocument,
     webviewPanel: vscode.WebviewPanel,
-    _token: vscode.CancellationToken,
-  ): Promise<void> {
+    token: vscode.CancellationToken,
+  ): void {
+    if (token.isCancellationRequested) {
+      return;
+    }
+    const stylesheet = this.loadWebviewStyles();
+
     const { webview } = webviewPanel;
     const documentDir = vscode.Uri.joinPath(document.uri, '..');
     const workspaceFolder = vscode.workspace.getWorkspaceFolder(document.uri);
@@ -45,12 +85,28 @@ export class MarkdownPreviewProvider implements vscode.CustomTextEditorProvider 
         ...(vscode.workspace.workspaceFolders ?? []).map((folder) => folder.uri),
       ],
     };
-    webview.html = buildWebviewHtml(webview, this.extensionUri);
+    const initialVersion = document.version;
+    const bootstrap = {
+      update: createUpdateMessage(document, webview, documentDir, workspaceFolder?.uri),
+      settings: readPreviewSettings(document),
+    } satisfies PreviewBootstrap;
 
     /** Text this webview last sent us, so its own edits are not echoed back. */
     let webviewText: string | undefined;
     /** Serializes applyEdit calls; overlapping edits would fight over ranges. */
     let pendingWrite: Promise<unknown> = Promise.resolve();
+    let ready = false;
+    let requestedMode: EditorMode | undefined;
+    this.panels.set(webviewPanel, {
+      showMode(mode) {
+        if (ready) {
+          void webview.postMessage({ type: 'mode', mode });
+        } else {
+          requestedMode = mode;
+        }
+      },
+      pendingEdits: () => pendingWrite,
+    });
 
     const postUpdate = (): void => {
       void webview.postMessage(createUpdateMessage(document, webview, documentDir, workspaceFolder?.uri));
@@ -92,7 +148,8 @@ export class MarkdownPreviewProvider implements vscode.CustomTextEditorProvider 
       }),
       vscode.workspace.onDidChangeConfiguration((event) => {
         if (
-          event.affectsConfiguration('markdown.preview') ||
+          event.affectsConfiguration('markdown.preview', document.uri) ||
+          event.affectsConfiguration(SETTING_FONT_SIZE, document.uri) ||
           event.affectsConfiguration(SETTING_CONTENT_WIDTH) ||
           event.affectsConfiguration(SETTING_BRIGHT_TEXT)
         ) {
@@ -102,8 +159,15 @@ export class MarkdownPreviewProvider implements vscode.CustomTextEditorProvider 
       webview.onDidReceiveMessage((message: WebviewToExtensionMessage) => {
         switch (message.type) {
           case 'ready':
+            ready = true;
             postSettings();
-            postUpdate();
+            if (document.version !== initialVersion) {
+              postUpdate();
+            }
+            if (requestedMode) {
+              void webview.postMessage({ type: 'mode', mode: requestedMode });
+              requestedMode = undefined;
+            }
             break;
           case 'openLink':
             void openLink(message.href, document.uri);
@@ -119,11 +183,14 @@ export class MarkdownPreviewProvider implements vscode.CustomTextEditorProvider 
     ];
 
     webviewPanel.onDidDispose(() => {
+      this.panels.delete(webviewPanel);
       scheduleUpdate.cancel();
       for (const subscription of subscriptions) {
         subscription.dispose();
       }
     });
+    const scriptUri = webview.asWebviewUri(vscode.Uri.joinPath(this.extensionUri, 'dist', 'webview.js'));
+    webview.html = buildWebviewHtml(webview, scriptUri, stylesheet, bootstrap);
   }
 }
 
@@ -136,6 +203,7 @@ function createUpdateMessage(
   return {
     type: 'update',
     source: document.getText(),
+    eol: document.eol === vscode.EndOfLine.CRLF ? '\r\n' : '\n',
     documentBaseUri: webview.asWebviewUri(documentDir).toString(),
     workspaceBaseUri: workspaceRoot ? webview.asWebviewUri(workspaceRoot).toString() : undefined,
   };
@@ -152,10 +220,12 @@ function readPreviewSettings(document: vscode.TextDocument): SettingsMessage {
   return {
     type: 'settings',
     fontFamily: explicitValue<string>(config, 'fontFamily'),
-    fontSize: explicitValue<number>(config, 'fontSize'),
+    fontSize:
+      explicitValue<number>(own, SETTING_FONT_SIZE) ??
+      explicitValue<number>(config, 'fontSize'),
     lineHeight: explicitValue<number>(config, 'lineHeight'),
     contentWidth: own.get<number>(SETTING_CONTENT_WIDTH) ?? DEFAULT_CONTENT_WIDTH,
-    brightText: own.get<boolean>(SETTING_BRIGHT_TEXT, true),
+    brightText: own.get<boolean>(SETTING_BRIGHT_TEXT, false),
     editable: !isReadOnly(document),
   };
 }
@@ -173,9 +243,14 @@ function explicitValue<T>(config: vscode.WorkspaceConfiguration, key: string): T
   return inspected?.workspaceFolderValue ?? inspected?.workspaceValue ?? inspected?.globalValue;
 }
 
-function buildWebviewHtml(webview: vscode.Webview, extensionUri: vscode.Uri): string {
-  const scriptUri = webview.asWebviewUri(vscode.Uri.joinPath(extensionUri, 'dist', 'webview.js'));
-  const styleUri = webview.asWebviewUri(vscode.Uri.joinPath(extensionUri, 'dist', 'webview.css'));
+function buildWebviewHtml(
+  webview: vscode.Webview,
+  scriptUri: vscode.Uri,
+  stylesheet: string,
+  bootstrap: PreviewBootstrap,
+): string {
+  // Script elements use raw text. Escape '<' so Markdown cannot terminate the data block.
+  const initialData = JSON.stringify(bootstrap).replace(/</g, '\\u003c');
   const nonce = randomBytes(16).toString('base64');
   const csp = [
     "default-src 'none'",
@@ -192,12 +267,23 @@ function buildWebviewHtml(webview: vscode.Webview, extensionUri: vscode.Uri): st
   <meta charset="UTF-8">
   <meta http-equiv="Content-Security-Policy" content="${csp}">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <link rel="stylesheet" href="${styleUri}">
+  <style>${stylesheet}</style>
   <title>Markdown</title>
 </head>
 <body>
+  <div class="md-mode-bar" role="group" aria-label="Markdown view">
+    <button id="preview-mode" type="button" aria-pressed="true" aria-controls="root" disabled>Preview</button>
+    <button id="source-mode" type="button" aria-pressed="false" aria-controls="markdown-source-view" disabled>Markdown</button>
+  </div>
+  <div id="preview-loading" class="md-loading" role="status">Loading Markdown…</div>
+  <pre id="preview-fallback" class="md-preview-fallback" aria-label="Markdown source" hidden></pre>
   <main id="root" class="md-root"></main>
-  <script nonce="${nonce}" src="${scriptUri}"></script>
+  <div id="markdown-source-view" class="md-source-view" hidden>
+    <pre id="markdown-source-highlight" class="md-source-highlight" aria-hidden="true"></pre>
+    <textarea id="markdown-source" class="md-source" aria-label="Markdown source" spellcheck="false" wrap="off" readonly></textarea>
+  </div>
+  <script id="preview-bootstrap" type="application/json">${initialData}</script>
+  <script nonce="${nonce}">${previewLoaderScript(scriptUri.toString())}</script>
 </body>
 </html>`;
 }

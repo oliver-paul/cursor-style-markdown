@@ -2,8 +2,9 @@
 
 Cursor-style Markdown for VS Code. Every `.md` file opens as a rendered document
 that you **edit directly** — the preview *is* the editor. A **Preview | Markdown**
-pair in the editor title bar swaps the tab in place between the rendered view and
-the raw source.
+control at the top right of the document switches that tab between the rendered
+view and the editable raw source. Both views share the same document and keep
+unsaved changes when switching.
 
 ![Cursor Style Markdown rendering a document](https://raw.githubusercontent.com/oliver-paul/cursor-style-markdown/master/media/screenshot.png)
 
@@ -42,9 +43,10 @@ drag-to-resize columns, task lists you can tick, strikethrough, autolinks, fence
 code with syntax highlighting, heading anchors, and YAML front matter that stays
 hidden and intact.
 
-**Cursor's look.** Centred column, borderless weight-590 headings, 14px/1.4
-workbench font, and `#F0F0F0` document text on dark themes. Colours follow the
-active theme (light, dark, high contrast).
+**Cursor-style preview.** Centred column, borderless weight-590 headings, and a
+14px/1.4 workbench font by default. Document and syntax colours follow the active
+theme. Code uses the configured editor font. Fences tagged `powershell` or
+`ps1` highlight strings, variables, and other PowerShell tokens.
 
 **Links and images behave.** Relative links open the target file, `#anchors`
 scroll in place, external links open in the browser, and relative images resolve
@@ -66,7 +68,7 @@ Not yet on the Marketplace. Build a `.vsix` and install it:
 ```bash
 npm install
 npm run package
-code --install-extension cursor-style-markdown-0.5.1.vsix --force
+code --install-extension cursor-style-markdown-0.5.7.vsix --force
 ```
 
 Then reload the window (`⌘⇧P` → **Developer: Reload Window**).
@@ -78,7 +80,7 @@ extension is installed but never scanned — it will be missing from the editor
 picker with no error in any log. Install into each profile by name:
 
 ```bash
-code --profile "Work" --install-extension cursor-style-markdown-0.5.1.vsix --force
+code --profile "Work" --install-extension cursor-style-markdown-0.5.7.vsix --force
 ```
 
 Profile names come from `userDataProfiles` in
@@ -94,7 +96,8 @@ priority, so the two conflict and Cursor raises a "conflicting defaults" prompt.
 
 | Setting | Default | Description |
 | --- | --- | --- |
-| `cursorStyleMarkdown.brightText` | `true` | Draw document text at Cursor's `#F0F0F0` on dark themes instead of the theme's editor foreground (`#CCCCCC` in Dark Modern). Light and high-contrast themes always use the theme's own colour. |
+| `cursorStyleMarkdown.brightText` | `false` | Use `#F0F0F0` for document text on dark themes. The default follows the active theme's editor foreground. |
+| `cursorStyleMarkdown.fontSize` | `14` | Base size in pixels for the rendered Preview. Headings and code scale with it. |
 | `cursorStyleMarkdown.contentWidth` | `800` | Width in pixels of the centred content column. |
 | `cursorStyleMarkdown.hideEditorTypePicker` | `true` | Hide the editor-type dropdown in the breadcrumb bar. Sets `breadcrumbs.showEditorType` to `false` for the active profile, which affects all file types. |
 | `cursorStyleMarkdown.hideBuiltInMarkdownEditors` | `true` | Hide VS Code's built-in Markdown Preview and Markdown Editor from the picker, via `workbench.editor.hiddenEditorTypes`. |
@@ -105,16 +108,35 @@ the behaviour follow you between profiles. Every write is guarded and reversible
 turning a setting off removes exactly what Cursor Style Markdown added and leaves your other
 values alone.
 
-`markdown.preview.fontFamily`, `markdown.preview.fontSize` and
-`markdown.preview.lineHeight` are honoured when you set them explicitly;
-otherwise the Cursor defaults apply.
+In VS Code Settings, search for `cursorStyleMarkdown.fontSize` to resize an
+open Preview. An explicit `markdown.preview.fontSize` still applies when the
+extension setting is unset. Use `markdown.preview.fontFamily` and
+`markdown.preview.lineHeight` to adjust the rendered body font and line height.
 
-To make `.md` files open in the text editor by default again while keeping the
-toggle buttons:
+To open `.md` files in VS Code's native text editor by default:
 
 ```json
 "workbench.editorAssociations": { "*.md": "default" }
 ```
+
+The **Markdown** view inside the extension highlights the raw source while
+preserving the original Markdown syntax and editable text.
+For VS Code's native text editor features, use **Reopen Editor With… → Text Editor**.
+To return, use **Cursor Style Markdown: Preview** in the Command Palette.
+
+### Disabling the extension
+
+Run **Cursor Style Markdown: Prepare to Disable** from the Command Palette,
+then disable the extension in the Extensions view. The command reopens the
+extension's Markdown tabs in the native text editor. If there are unsaved edits,
+choose **Save and Reopen** or cancel to keep the preview tabs and edits open.
+
+If VS Code is already asking to restart extensions while a Markdown preview
+is open, cancel the restart and run the command while the extension is active.
+If the extension is already stopped, reopen the file with **Reopen Editor With…
+→ Text Editor**. If VS Code asks about unsaved changes, choose **Save** to keep
+them or **Cancel** to leave the editor open. VS Code owns this restart flow and
+can leave an already-open custom tab without its preview provider.
 
 ## Editing normalizes formatting
 

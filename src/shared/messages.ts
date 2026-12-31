@@ -7,6 +7,7 @@ export interface UpdateMessage {
   type: 'update';
   /** Full Markdown source of the document, including any front matter. */
   source: string;
+  eol: '\n' | '\r\n';
   /** Webview-safe URI of the document's directory, without trailing slash. */
   documentBaseUri: string;
   /** Webview-safe URI of the workspace folder root, if the document is inside one. */
@@ -20,12 +21,24 @@ export interface SettingsMessage {
   lineHeight?: number;
   /** Width of the centred content column, in pixels. */
   contentWidth: number;
-  /** Use Cursor's brighter document text on dark themes. */
+  /** Override the theme's document text with a brighter foreground on dark themes. */
   brightText: boolean;
   editable: boolean;
 }
 
-export type ExtensionToWebviewMessage = UpdateMessage | SettingsMessage;
+export interface PreviewBootstrap {
+  update: UpdateMessage;
+  settings: SettingsMessage;
+}
+
+export type EditorMode = 'preview' | 'source';
+
+export interface ModeMessage {
+  type: 'mode';
+  mode: EditorMode;
+}
+
+export type ExtensionToWebviewMessage = UpdateMessage | SettingsMessage | ModeMessage;
 
 export interface ReadyMessage {
   type: 'ready';
