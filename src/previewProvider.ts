@@ -11,6 +11,7 @@ import {
 } from './constants';
 import { openLink } from './linkOpener';
 import { previewLoaderScript } from './previewLoader';
+import { renderStartupMarkdown } from './startupMarkdown';
 import { computeMinimalEdit } from './shared/textEdit';
 import type {
   EditorMode,
@@ -25,6 +26,9 @@ interface PreviewPanel {
   pendingEdits(): Promise<unknown>;
 }
 
+const MAX_CACHED_PREVIEWS = 8;
+const MAX_CACHED_SOURCE_LENGTH = 96 * 1024;
+
 /**
  * A rich-text editor for a Markdown TextDocument. Because this is a
  * CustomTextEditorProvider the document model is shared with the plain text
@@ -33,6 +37,7 @@ interface PreviewPanel {
  */
 export class MarkdownPreviewProvider implements vscode.CustomTextEditorProvider {
   private readonly panels = new Map<vscode.WebviewPanel, PreviewPanel>();
+  private readonly snapshots = new Map<string, { source: string; html: string }>();
   private webviewStyles?: string;
 
   register(): vscode.Disposable {
@@ -63,6 +68,27 @@ export class MarkdownPreviewProvider implements vscode.CustomTextEditorProvider 
     return this.webviewStyles ??= readFileSync(uri.fsPath, 'utf8').replace(/<\/style/gi, '<\\/style');
   }
 
+  private startupPreview(uri: vscode.Uri, update: UpdateMessage): string {
+    const key = JSON.stringify([uri.toString(), update.documentBaseUri, update.workspaceBaseUri]);
+    const cached = this.snapshots.get(key);
+    if (cached?.source === update.source) {
+      this.snapshots.delete(key);
+      this.snapshots.set(key, cached);
+      return cached.html;
+    }
+
+    const html = renderStartupMarkdown(update.source, update);
+    this.snapshots.delete(key);
+    if (update.source.length <= MAX_CACHED_SOURCE_LENGTH) {
+      this.snapshots.set(key, { source: update.source, html });
+      const oldest = this.snapshots.keys().next().value;
+      if (this.snapshots.size > MAX_CACHED_PREVIEWS && oldest !== undefined) {
+        this.snapshots.delete(oldest);
+      }
+    }
+    return html;
+  }
+
   resolveCustomTextEditor(
     document: vscode.TextDocument,
     webviewPanel: vscode.WebviewPanel,
@@ -89,6 +115,7 @@ export class MarkdownPreviewProvider implements vscode.CustomTextEditorProvider 
     const bootstrap = {
       update: createUpdateMessage(document, webview, documentDir, workspaceFolder?.uri),
       settings: readPreviewSettings(document),
+      visible: webviewPanel.visible,
     } satisfies PreviewBootstrap;
 
     /** Text this webview last sent us, so its own edits are not echoed back. */
@@ -136,6 +163,9 @@ export class MarkdownPreviewProvider implements vscode.CustomTextEditorProvider 
     };
 
     const subscriptions: vscode.Disposable[] = [
+      webviewPanel.onDidChangeViewState(() => {
+        void webview.postMessage({ type: 'visibility', visible: webviewPanel.visible });
+      }),
       vscode.workspace.onDidChangeTextDocument((event) => {
         if (event.document.uri.toString() !== document.uri.toString()) {
           return;
@@ -158,6 +188,9 @@ export class MarkdownPreviewProvider implements vscode.CustomTextEditorProvider 
       }),
       webview.onDidReceiveMessage((message: WebviewToExtensionMessage) => {
         switch (message.type) {
+          case 'firstPaint':
+            void webview.postMessage({ type: 'visibility', visible: webviewPanel.visible });
+            break;
           case 'ready':
             ready = true;
             postSettings();
@@ -190,7 +223,7 @@ export class MarkdownPreviewProvider implements vscode.CustomTextEditorProvider 
       }
     });
     const scriptUri = webview.asWebviewUri(vscode.Uri.joinPath(this.extensionUri, 'dist', 'webview.js'));
-    webview.html = buildWebviewHtml(webview, scriptUri, stylesheet, bootstrap);
+    webview.html = buildWebviewHtml(webview, scriptUri, stylesheet, bootstrap, this.startupPreview(document.uri, bootstrap.update));
   }
 }
 
@@ -248,6 +281,7 @@ function buildWebviewHtml(
   scriptUri: vscode.Uri,
   stylesheet: string,
   bootstrap: PreviewBootstrap,
+  initialPreview: string,
 ): string {
   // Script elements use raw text. Escape '<' so Markdown cannot terminate the data block.
   const initialData = JSON.stringify(bootstrap).replace(/</g, '\\u003c');
@@ -275,9 +309,9 @@ function buildWebviewHtml(
     <button id="preview-mode" type="button" aria-pressed="true" aria-controls="root" disabled>Preview</button>
     <button id="source-mode" type="button" aria-pressed="false" aria-controls="markdown-source-view" disabled>Markdown</button>
   </div>
-  <div id="preview-loading" class="md-loading" role="status">Loading Markdown…</div>
-  <pre id="preview-fallback" class="md-preview-fallback" aria-label="Markdown source" hidden></pre>
-  <main id="root" class="md-root"></main>
+  <div id="preview-loading" class="md-loading" role="status" hidden></div>
+  <article id="preview-snapshot" class="md-content" aria-label="Markdown preview" hidden>${initialPreview}</article>
+  <main id="root" class="md-root" hidden></main>
   <div id="markdown-source-view" class="md-source-view" hidden>
     <pre id="markdown-source-highlight" class="md-source-highlight" aria-hidden="true"></pre>
     <textarea id="markdown-source" class="md-source" aria-label="Markdown source" spellcheck="false" wrap="off" readonly></textarea>

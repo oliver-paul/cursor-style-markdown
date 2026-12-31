@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.5.8
+
+- Display formatted Markdown as soon as the preview opens or restores. The
+  editable view takes over once its script is ready.
+
 ## 0.5.7
 
 - Highlight headings, Markdown syntax and labeled code fences in the Markdown

@@ -197,16 +197,6 @@ pre.md-source-highlight {
   color: var(--vscode-descriptionForeground, var(--md-fg));
 }
 
-pre.md-preview-fallback {
-  box-sizing: border-box;
-  max-width: var(--md-content-max-width);
-  margin: 0 auto;
-  padding: 8px 16px 32px;
-  background: transparent;
-  color: var(--vscode-editor-foreground, var(--md-fg));
-  white-space: pre-wrap;
-}
-
 .md-root {
   display: block;
   position: relative;

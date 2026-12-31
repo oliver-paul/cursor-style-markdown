@@ -29,19 +29,34 @@ export interface SettingsMessage {
 export interface PreviewBootstrap {
   update: UpdateMessage;
   settings: SettingsMessage;
+  visible: boolean;
 }
 
 export type EditorMode = 'preview' | 'source';
+
+export interface PersistedState {
+  mode?: EditorMode;
+  scrollY: number;
+}
 
 export interface ModeMessage {
   type: 'mode';
   mode: EditorMode;
 }
 
-export type ExtensionToWebviewMessage = UpdateMessage | SettingsMessage | ModeMessage;
+export interface VisibilityMessage {
+  type: 'visibility';
+  visible: boolean;
+}
+
+export type ExtensionToWebviewMessage = UpdateMessage | SettingsMessage | ModeMessage | VisibilityMessage;
 
 export interface ReadyMessage {
   type: 'ready';
+}
+
+export interface FirstPaintMessage {
+  type: 'firstPaint';
 }
 
 export interface OpenLinkMessage {
@@ -59,4 +74,4 @@ export interface SaveMessage {
   type: 'save';
 }
 
-export type WebviewToExtensionMessage = ReadyMessage | OpenLinkMessage | EditMessage | SaveMessage;
+export type WebviewToExtensionMessage = ReadyMessage | FirstPaintMessage | OpenLinkMessage | EditMessage | SaveMessage;

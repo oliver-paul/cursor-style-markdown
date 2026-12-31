@@ -68,7 +68,7 @@ Not yet on the Marketplace. Build a `.vsix` and install it:
 ```bash
 npm install
 npm run package
-code --install-extension cursor-style-markdown-0.5.7.vsix --force
+code --install-extension cursor-style-markdown-0.5.8.vsix --force
 ```
 
 Then reload the window (`⌘⇧P` → **Developer: Reload Window**).
@@ -80,7 +80,7 @@ extension is installed but never scanned — it will be missing from the editor
 picker with no error in any log. Install into each profile by name:
 
 ```bash
-code --profile "Work" --install-extension cursor-style-markdown-0.5.7.vsix --force
+code --profile "Work" --install-extension cursor-style-markdown-0.5.8.vsix --force
 ```
 
 Profile names come from `userDataProfiles` in
