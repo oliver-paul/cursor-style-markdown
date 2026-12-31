@@ -1,5 +1,47 @@
 # Changelog
 
+## 0.5.8
+
+- Display formatted Markdown as soon as the preview opens or restores. The
+  editable view takes over once its script is ready.
+
+## 0.5.7
+
+- Highlight headings, Markdown syntax and labeled code fences in the Markdown
+  source editor.
+- Restore Markdown mode without constructing the rich preview first. Show
+  readable source while the editor bundle is delayed, and retry a failed load.
+
+## 0.5.6
+
+- Load preview styling with the webview so the mode buttons are styled from the
+  first paint.
+- Start the editor with the Markdown document already available, removing the
+  empty-editor flash and the initial file-content round trip.
+
+## 0.5.5
+
+- Add **Prepare to Disable** to reopen Markdown preview tabs in the native text
+  editor before disabling the extension. Confirm saving pending edits or cancel
+  to keep the tabs open.
+
+## 0.5.4
+
+- Use VS Code's interface typography and theme colors for the mode controls.
+- Make the controls slightly smaller and move them closer to the top right of
+  the document area.
+
+## 0.5.3
+
+- Keep the Preview and Markdown buttons aligned while switching views on long
+  documents that require a preview scrollbar.
+
+## 0.5.2
+
+- Keep Preview and Markdown source in the same editor tab, including while the
+  document has unsaved edits. Switching modes no longer closes editor tabs.
+- Place the mode buttons at the top right of the document area.
+
 ## 0.5.1
 
 ### Fixed

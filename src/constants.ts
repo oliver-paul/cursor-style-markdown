@@ -1,11 +1,9 @@
 /** viewType of the custom editor declared in package.json `contributes.customEditors`. */
 export const PREVIEW_VIEW_TYPE = 'cursorStyleMarkdown.preview';
 
-/** VS Code's built-in text editor id, accepted by the `vscode.openWith` command. */
-export const TEXT_EDITOR_VIEW_TYPE = 'default';
-
 export const COMMAND_SHOW_PREVIEW = 'cursorStyleMarkdown.showPreview';
 export const COMMAND_SHOW_SOURCE = 'cursorStyleMarkdown.showSource';
+export const COMMAND_PREPARE_TO_DISABLE = 'cursorStyleMarkdown.prepareToDisable';
 
 /** Wait this long after the last keystroke before re-rendering the preview. */
 export const UPDATE_DEBOUNCE_MS = 120;
@@ -24,4 +22,5 @@ export const SETTING_HIDDEN_EDITOR_TYPES = 'workbench.editor.hiddenEditorTypes';
 export const BUILT_IN_MARKDOWN_VIEW_TYPES = ['vscode.markdown.preview.editor', 'vscode.markdown.editor'];
 export const SETTING_CONTENT_WIDTH = 'cursorStyleMarkdown.contentWidth';
 export const SETTING_BRIGHT_TEXT = 'cursorStyleMarkdown.brightText';
+export const SETTING_FONT_SIZE = 'cursorStyleMarkdown.fontSize';
 export const DEFAULT_CONTENT_WIDTH = 800;

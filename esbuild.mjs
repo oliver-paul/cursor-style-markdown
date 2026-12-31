@@ -26,6 +26,7 @@ const webviewConfig = {
   bundle: true,
   platform: 'browser',
   format: 'iife',
+  globalName: 'CursorStyleMarkdown',
   target: 'es2020',
   sourcemap: !isProduction,
   minify: isProduction,

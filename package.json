@@ -2,7 +2,7 @@
   "name": "cursor-style-markdown",
   "displayName": "Cursor Style Markdown",
   "description": "Cursor-style Markdown: .md files open as a rendered, directly editable document with a Preview / Markdown toggle.",
-  "version": "0.5.1",
+  "version": "0.5.8",
   "publisher": "CursorStyleMarkdown",
   "private": true,
   "license": "MIT",
@@ -58,21 +58,14 @@
         "command": "cursorStyleMarkdown.showSource",
         "title": "Markdown",
         "category": "Cursor Style Markdown"
+      },
+      {
+        "command": "cursorStyleMarkdown.prepareToDisable",
+        "title": "Prepare to Disable",
+        "category": "Cursor Style Markdown"
       }
     ],
     "menus": {
-      "editor/title": [
-        {
-          "command": "cursorStyleMarkdown.showPreview",
-          "group": "navigation@1",
-          "when": "(resourceLangId == markdown && resourceScheme != untitled && activeEditor == workbench.editors.files.textFileEditor) || activeCustomEditorId == cursorStyleMarkdown.preview"
-        },
-        {
-          "command": "cursorStyleMarkdown.showSource",
-          "group": "navigation@2",
-          "when": "(resourceLangId == markdown && resourceScheme != untitled && activeEditor == workbench.editors.files.textFileEditor) || activeCustomEditorId == cursorStyleMarkdown.preview"
-        }
-      ],
       "commandPalette": [
         {
           "command": "cursorStyleMarkdown.showPreview",
@@ -90,7 +83,7 @@
         "cursorStyleMarkdown.hideBuiltInPreviewButtons": {
           "type": "boolean",
           "default": true,
-          "markdownDescription": "Hide VS Code's built-in **Open Preview to the Side** / **Open as Preview** title-bar buttons on Markdown files so only the Cursor Style Markdown **Preview | Markdown** toggle is shown (Cursor-style). The built-in commands stay available from the Command Palette."
+          "markdownDescription": "Hide VS Code's built-in **Open Preview to the Side** / **Open as Preview** title-bar buttons on Markdown files. The built-in commands stay available from the Command Palette."
         },
         "cursorStyleMarkdown.contentWidth": {
           "type": "number",
@@ -99,10 +92,17 @@
           "maximum": 1600,
           "markdownDescription": "Width in pixels of the centred content column in the rendered editor. Cursor uses `800`."
         },
+        "cursorStyleMarkdown.fontSize": {
+          "type": "number",
+          "default": 14,
+          "minimum": 1,
+          "scope": "resource",
+          "markdownDescription": "Base font size in pixels for the rendered Preview. Headings and code scale with it. If unset, the Preview uses an explicit `#markdown.preview.fontSize#` or falls back to 14."
+        },
         "cursorStyleMarkdown.hideEditorTypePicker": {
           "type": "boolean",
           "default": true,
-          "markdownDescription": "Hide the editor-type dropdown in the breadcrumb bar so only the **Preview** / **Markdown** buttons remain, as in Cursor. This sets `#breadcrumbs.showEditorType#` to `false` for the active profile, which affects every file type. Turning this off restores VS Code's default."
+          "markdownDescription": "Hide the editor-type dropdown in the breadcrumb bar. This sets `#breadcrumbs.showEditorType#` to `false` for the active profile, which affects every file type. Turning this off restores VS Code's default."
         },
         "cursorStyleMarkdown.hideBuiltInMarkdownEditors": {
           "type": "boolean",
@@ -111,8 +111,8 @@
         },
         "cursorStyleMarkdown.brightText": {
           "type": "boolean",
-          "default": true,
-          "markdownDescription": "Draw document text at Cursor's brighter `#F0F0F0` on dark themes instead of the theme's editor foreground (`#CCCCCC` in Dark Modern). Light and high-contrast themes always use the theme's own colour."
+          "default": false,
+          "markdownDescription": "Use `#F0F0F0` for document text on dark themes. By default the Preview follows the active theme's editor foreground. Light and high-contrast themes always use their own colour."
         }
       }
     }
@@ -137,10 +137,13 @@
     "@tiptap/extensions": "^3.31.2",
     "@tiptap/pm": "^3.31.2",
     "@tiptap/starter-kit": "^3.31.2",
+    "highlight.js": "^11.12.0",
     "lowlight": "^3.3.0",
+    "markdown-it": "^14.3.1",
     "tiptap-markdown": "^0.9.0"
   },
   "devDependencies": {
+    "@types/markdown-it": "^14.2.0",
     "@types/node": "^20.17.0",
     "@types/vscode": "^1.85.0",
     "@vscode/vsce": "^3.2.1",

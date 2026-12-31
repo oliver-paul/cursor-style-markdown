@@ -14,8 +14,8 @@ const ABSOLUTE_PATTERN = /^([a-z][a-z0-9+.-]+):/i;
 
 let current: ResourceContext = { documentBaseUri: '' };
 
-export function setResourceContext(context: ResourceContext): void {
-  current = context;
+export function setResourceContext({ documentBaseUri, workspaceBaseUri }: ResourceContext): void {
+  current = { documentBaseUri, workspaceBaseUri };
 }
 
 export function resolveResourceUrl(src: string, context: ResourceContext = current): string {
